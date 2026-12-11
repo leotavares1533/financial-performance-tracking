@@ -330,7 +330,24 @@ const partnerRiskLimitByKey = Object.entries(PARTNER_RISK_LIMITS).reduce((acc, [
   return acc;
 }, {});
 
-const partnerRiskLimitFor = (partner) => partnerRiskLimitByKey[normalizePartnerKey(partner)] || 0;
+const partnerRiskKey = (partner) => {
+  const key = normalizePartnerKey(partner);
+  const aliases = {
+    "GREEN FARMING FAZENDAS RENOVAVEIS LTDA": "GREEN FARMING",
+    "FAZENDA RIO MADEIRA S A": "FAZENDA RIO MADEIRA S A FARM",
+    "FABIO SCHIMTT": "FABIO SCHMITT",
+    "FORTALEZA DE SANTA TERESINHA AGRICULTURA E PECUARIA S A": "FORTALEZA DE SANTA TERESINHA",
+    "FORTALEZA DE SANTA TERESI": "FORTALEZA DE SANTA TERESINHA"
+  };
+  return aliases[key] || key;
+};
+const partnerRiskLimitFor = (partner, dateKey = state.dateKey) => {
+  const key = partnerRiskKey(partner);
+  const dated = (window.ceresPartnerRiskLimitChanges || [])
+    .filter(row => partnerRiskKey(row.partner) === key && row.effectiveFrom <= dateKey)
+    .sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom))[0];
+  return dated ? dated.limit : partnerRiskLimitByKey[key] || 0;
+};
 
 const partnershipPartnerByKey = PARTNERSHIP_PARTNERS.reduce((acc, name) => {
   acc[normalizePartnerKey(name)] = name;
@@ -883,8 +900,14 @@ function laminaOperationsForDate(dateKey = state.dateKey) {
   return visible;
 }
 
+function displayedLaminaOperationsForDate(dateKey = state.dateKey) {
+  return laminaOperationsForDate(dateKey).filter(operation =>
+    !operation.cashOnly || Math.abs(cashBalanceAtDate(operation, dateKey)) >= 0.005
+  );
+}
+
 function normalizeLaminaSelections() {
-  const visible = laminaOperationsForDate();
+  const visible = displayedLaminaOperationsForDate();
   const visibleIds = new Set(visible.map((operation) => operation.id));
   for (const key of ["cashId", "portfolioId", "evolutionId"]) {
     if (state[key] !== "gerencial" && !visibleIds.has(state[key])) state[key] = "gerencial";
@@ -1330,7 +1353,7 @@ function guaranteeSummary(operation, dateKey = state.dateKey) {
   const snapshot = biologicalAssetDataForDate(dateKey);
   const snapshotDate = biologicalAssetSnapshotDate(snapshot);
   const lots = guaranteeLots(operation, "lots", "Gado vivo", dateKey);
-  const transitLots = guaranteeLots(operation, "transitLots", "Gado em transito", dateKey);
+  const transitLots = guaranteeLots(operation, "transitLots", snapshot.receivablesPolicy ? "Contas a receber" : "Gado em transito", dateKey);
   const purchasedTransitLots = guaranteeLots(operation, "purchasedTransitLots", "Comprado em transito", dateKey);
   const allLots = [...lots, ...transitLots, ...purchasedTransitLots];
   const totalHeads = lots.reduce((sum, lot) => sum + lot.heads, 0);
@@ -1357,6 +1380,7 @@ function guaranteeSummary(operation, dateKey = state.dateKey) {
     lots,
     transitLots,
     purchasedTransitLots,
+    receivablesMode: Boolean(snapshot.receivablesPolicy),
     snapshotDate,
     totalHeads,
     totalWeightKg,
@@ -1390,16 +1414,13 @@ function guaranteeSummary(operation, dateKey = state.dateKey) {
 
 function guaranteeTone(coverage, lotCount = 1) {
   if (!lotCount) return "pending";
-  if (coverage >= 1.2) return "ok";
-  if (coverage >= 1.05) return "warn";
-  return "bad";
+  return coverage >= 1 ? "ok" : "bad";
 }
 
 function guaranteeLabel(tone) {
   if (tone === "pending") return "Pendente";
   if (tone === "ok") return "OK";
-  if (tone === "warn") return "Coberto";
-  return "Critico";
+  return "Sem cobertura";
 }
 
 function guaranteeValueClass(tone) {
@@ -1491,8 +1512,10 @@ function prepareFundingInputs(operation) {
     ? operation.fundingComponents
     : [];
   operation.fundingComponents.forEach((component, index) => {
-    component.closingAnchor = (positionReconciliation.fundingAnchors || []).find(row =>
-      row.operationId === operation.id && row.component === index && row.sheet === component.sheet);
+    component.closingAnchors = (positionReconciliation.fundingAnchors || []).filter(row =>
+      row.operationId === operation.id && row.component === index && row.sheet === component.sheet)
+      .sort((a, b) => String(a.date).localeCompare(String(b.date)));
+    component.closingAnchor = component.closingAnchors[0];
     prepareFundingComponent(component);
   });
 }
@@ -1571,7 +1594,8 @@ function calculateComponentBalance(component, dateKey) {
 
   let balance = Number(component.principal || 0);
   let currentKey = startKey;
-  const anchor = component.closingAnchor;
+  const anchor = (component.closingAnchors || [component.closingAnchor].filter(Boolean))
+    .filter(row => row.date <= dateKey).pop();
   if (anchor && dateKey >= anchor.date) {
     balance = Number(anchor.balance);
     currentKey = addCalendarDays(anchor.date, 1);
@@ -1720,6 +1744,10 @@ function syntheticResultBetween(operation, startKey, endKey, current, previous) 
   result -= (positionReconciliation.equityRegularizations || [])
     .filter(event => event.operationId === operation.id && startKey && event.date > startKey && event.date <= endKey)
     .reduce((sum, event) => sum + event.amount, 0);
+  const cashClosure = operatingCashClosureAtDate(operation, endKey);
+  if (cashClosure && startKey && cashClosure.effectiveDate > startKey) {
+    result -= operationCashPositionAtDate(operation, cashClosure.effectiveDate).operatingCashClosureAdjustment || 0;
+  }
   // Retiring a noncash balance changes equity, not the investment return of the period.
   result += [...syntheticAdjustmentRetirements.values()]
     .filter(event => event.operationId === operation.id && startKey && event.effectiveDate > startKey && event.effectiveDate <= endKey)
@@ -2436,6 +2464,11 @@ function syntheticAdjustmentIsEffective(event, dateKey) {
     removedSyntheticAdjustmentIds.has(event.manualAdjustmentId));
 }
 
+function operatingCashClosureAtDate(operation, dateKey) {
+  const closure = positionReconciliation.operatingCashClosure;
+  return closure && closure.operationId === operation.id && dateKey >= closure.effectiveDate ? closure : null;
+}
+
 function reservedCash50AtDate(dateKey) {
   const policy = positionReconciliation.cash50Policy;
   if (!policy || dateKey < policy.effectiveDate) return null;
@@ -2661,7 +2694,14 @@ function operationCashDailyRows(operation, endDateKey) {
       .reduce((sum, event) => sum + event.amount, 0);
     const closing = reconciledClosings.get(operation.id);
     const effectiveDate = positionReconciliation.effectiveDate;
-    if (closing && currentKey === effectiveDate) {
+    const cashClosure = operatingCashClosureAtDate(operation, currentKey);
+    if (cashClosure && currentKey > cashClosure.effectiveDate) {
+      if (cashActivity.count || fundingInflow || capitalDistribution) {
+        throw new Error(`Movimento em caixa gerencial encerrado: ${operation.id} ${currentKey}`);
+      }
+      investmentIncome = 0;
+      currentBalance = 0;
+    } else if (closing && currentKey === effectiveDate) {
       closingReconciliation = roundMoney(closing.cashBeforeDistribution - currentBalance);
       currentBalance = roundMoney(closing.cashBeforeDistribution - capitalDistribution);
       adjustment += closingReconciliation - capitalDistribution;
@@ -2682,6 +2722,12 @@ function operationCashDailyRows(operation, endDateKey) {
         currentBalance = roundMoney(currentBalance - capitalDistribution);
       }
       adjustment += reserveReallocation - capitalDistribution;
+    }
+    const operatingCashClosureAdjustment = cashClosure && currentKey === cashClosure.effectiveDate
+      ? roundMoney(-currentBalance) : 0;
+    if (cashClosure && currentKey === cashClosure.effectiveDate) {
+      currentBalance = 0;
+      adjustment += operatingCashClosureAdjustment;
     }
     const appliedBalance = roundMoney(currentBalance * CASH_APPLIED_SHARE);
     const freeBalance = roundMoney(currentBalance - appliedBalance);
@@ -2706,6 +2752,7 @@ function operationCashDailyRows(operation, endDateKey) {
       closingReconciliation,
       reserveReallocation,
       capitalDistribution,
+      operatingCashClosureAdjustment,
       investmentIncome: roundMoney(investmentIncome),
       currentBalance,
       appliedBalance,
@@ -2906,8 +2953,44 @@ function portfolioConcentration(operation) {
     .sort((a, b) => b.vp - a.vp);
 }
 
+function partnerNameForRisk(title, operationId, dateKey) {
+  const identities = window.ceresPartnerIdentities;
+  const mapped = identities?.effectiveFrom && dateKey >= identities.effectiveFrom
+    ? identities.byTitle?.[`${operationId}|${title.id}`]?.partner : "";
+  return String(mapped || title.sacado || title.cedente || "").trim();
+}
+
+function partnerRiskBiologicalHeads(scopeOperations, dateKey) {
+  const result = new Map();
+  let unallocatedHeads = 0;
+  scopeOperations.filter(operation => !operation.cashOnly).forEach(operation => {
+    const asset = biologicalAssetForOperation(operation, dateKey) || {};
+    const titles = portfolioDataForOperationAtDate(operation, dateKey)?.titles || [];
+    const partnerByLastro = new Map();
+    titles.forEach(title => {
+      const partner = partnerNameForRisk(title, operation.id, dateKey);
+      if (!partner) return;
+      [title.id, title.lastro, title.sourceLastro, title.originalLastro, title.controlReferenceLastro].filter(Boolean).forEach(id => {
+        const names = partnerByLastro.get(String(id)) || new Set();
+        names.add(partnerRiskKey(partner));partnerByLastro.set(String(id), names);
+      });
+    });
+    ["lots", "transitLots", "purchasedTransitLots"].forEach(bucket => {
+      (asset[bucket] || []).filter(row => !isExcludedGuaranteeLot(row)).forEach(row => {
+        const meta = row[6] || {}, heads = Number(row[2] || 0);
+        const candidates = new Set((meta.lastros || []).flatMap(id => [...(partnerByLastro.get(String(id)) || [])]));
+        const partner = meta.partner ? partnerRiskKey(meta.partner) : candidates.size === 1 ? [...candidates][0] : "";
+        if (!partner) { unallocatedHeads += heads;return; }
+        result.set(partner, (result.get(partner) || 0) + heads);
+      });
+    });
+  });
+  return { byPartner: result, unallocatedHeads };
+}
+
 function partnerRiskRows(scopeOperations = laminaOperationsForDate(), dateKey = state.dateKey) {
   const grouped = new Map();
+  const animalHeads = partnerRiskBiologicalHeads(scopeOperations, dateKey);
   scopeOperations.forEach((operation) => {
     const position = operationPortfolioPositionAtDate(operation, dateKey);
     const titles = Array.isArray(position.titles) && position.titles.length
@@ -2921,8 +3004,8 @@ function partnerRiskRows(scopeOperations = laminaOperationsForDate(), dateKey = 
     titles.forEach((title) => {
       const exposure = Number(title.calculatedPresentValue || title.presentValue || 0);
       if (!Number.isFinite(exposure) || exposure <= 0) return;
-      const partner = String(title.sacado || title.cedente || "Sem parceiro informado").trim() || "Sem parceiro informado";
-      const key = partner.toLocaleLowerCase("pt-BR");
+      const partner = partnerNameForRisk(title, operation.id, dateKey) || "Sem parceiro informado";
+      const key = partnerRiskKey(partner);
       const current = grouped.get(key) || {
         partner,
         exposure: 0,
@@ -2936,19 +3019,83 @@ function partnerRiskRows(scopeOperations = laminaOperationsForDate(), dateKey = 
     });
   });
 
+  animalHeads.byPartner.forEach((heads, partner) => {
+    if (!grouped.has(partner)) grouped.set(partner, { partner, exposure: 0, titles: 0, operations: new Set() });
+  });
+
   return Array.from(grouped.values())
     .map((row) => {
       const exposure = roundMoney(row.exposure);
-      const limit = partnerRiskLimitFor(row.partner);
+      const limit = partnerRiskLimitFor(row.partner, dateKey);
       return {
         ...row,
         exposure,
         limit,
         utilization: limit > 0 ? exposure / limit : null,
+        animalHeads: animalHeads.byPartner.get(partnerRiskKey(row.partner)) || 0,
+        biologicalReferenceDate: biologicalAssetSnapshotDate(biologicalAssetDataForDate(dateKey)),
         operationCount: row.operations.size
       };
     })
     .sort((a, b) => b.exposure - a.exposure);
+}
+
+function partnerRiskFullBase(dateKey = state.dateKey) {
+  const snapshot = (window.ceresPartnerRiskExternalSnapshots?.snapshots || []).find(row => row.referenceDate === dateKey);
+  if (!snapshot) return null;
+  const grouped = new Map(partnerRiskRows(laminaOperationsForDate(dateKey), dateKey).map(row => [partnerRiskKey(row.partner), {
+    ...row, btgExposure: row.exposure, otherExposure: 0, btgHeads: row.animalHeads, otherHeads: 0, pendingTitles: 0
+  }]));
+  const get = partner => {
+    const key = partnerRiskKey(partner);
+    if (!grouped.has(key)) grouped.set(key, { partner, exposure: 0, btgExposure: 0, otherExposure: 0,
+      animalHeads: 0, btgHeads: 0, otherHeads: 0, titles: 0, pendingTitles: 0 });
+    return grouped.get(key);
+  };
+  for (const item of snapshot.financialRows) {
+    const row = get(item.partner);
+    row.otherExposure += Number(item.exposure || 0);
+    row.otherHeads += Number(item.heads || 0);
+    row.titles += Number(item.titles || 0);
+  }
+  for (const item of snapshot.pendingTitles || []) get(item.partner).pendingTitles++;
+  const rows = [...grouped.values()].map(row => {
+    const exposure = roundMoney(row.btgExposure + row.otherExposure);
+    const limit = partnerRiskLimitFor(row.partner, dateKey);
+    return { ...row, btgExposure: roundMoney(row.btgExposure), otherExposure: roundMoney(row.otherExposure),
+      exposure, limit, animalHeads: row.btgHeads + row.otherHeads, utilization: limit > 0 ? exposure / limit : null };
+  }).sort((a, b) => b.exposure - a.exposure);
+  return { snapshot, rows };
+}
+
+function renderFullPartnerRisk({ snapshot, rows }) {
+  const total = key => rows.reduce((sum, row) => sum + Number(row[key] || 0), 0);
+  const max = Math.max(1, Math.ceil(Math.max(0, ...rows.map(r => Math.max(r.exposure, r.limit || 0))) / 1e7) * 1e7);
+  const position = value => (100 * value / max).toFixed(5);
+  const chart = rows.map(row => {
+    const limit = row.limit > 0 ? `Limite ${formatCurrencyShort(row.limit)}` : "Sem limite cadastrado";
+    return `<div class="partner-risk-row full-risk-row ${row.limit > 0 && row.exposure > row.limit ? "is-over-limit" : row.exposure > 0 && !row.limit ? "is-missing-limit" : ""}">
+      <div class="partner-risk-name"><strong>${escapeHtml(row.partner)}</strong><span>${formatNumber(row.animalHeads)} cabeças · ${limit}</span></div>
+      <div class="risk-mix-cell"><div class="partner-risk-track risk-mix-track" role="img" aria-label="BTG: ${formatCurrency(row.btgExposure,2)}; outros: ${formatCurrency(row.otherExposure,2)}; ${limit}">
+        <i class="mix-btg" style="width:${position(row.btgExposure)}%"></i><i class="mix-other" style="width:${position(row.otherExposure)}%"></i>
+        ${row.limit > 0 ? `<i class="partner-risk-limit" style="left:${position(row.limit)}%"></i>` : ""}</div>
+        <div class="risk-mix-values"><span>BTG ${formatCurrencyShort(row.btgExposure)}</span><span>Outros ${formatCurrencyShort(row.otherExposure)}</span></div></div>
+      <div class="partner-risk-value"><strong>${formatCurrencyShort(row.exposure)}</strong><span>${row.utilization === null ? "Sem limite" : formatPercent(row.utilization * 100,1) + " do limite"}</span></div></div>`;
+  }).join("");
+  const cells = row => `<td class="num">${formatCurrency(row.btgExposure, 2)}</td>
+    <td class="num">${formatCurrency(row.otherExposure, 2)}</td><td class="num"><strong>${formatCurrency(row.exposure, 2)}</strong></td>
+    <td class="num">${formatNumber(row.btgHeads)}</td><td class="num">${formatNumber(row.otherHeads)}</td><td class="num"><strong>${formatNumber(row.animalHeads)}</strong></td>`;
+  nodes.partnerRiskChart.innerHTML = `<p class="partner-risk-source">Base disponivel em ${formatDate(snapshot.referenceDate)}. LTDA atualizada; demais veiculos preservados.
+    ${snapshot.pendingTitles.length} titulo a conciliar. FIDC: cabecas incluidas, carteira financeira nao disponivel.</p>
+    <div class="partner-risk-legend"><span><i class="partner-risk-swatch mix-btg"></i>BTG</span><span><i class="partner-risk-swatch mix-other"></i>Outros fundings</span><span><i class="partner-risk-marker-sample"></i>Limite</span><span>Escala comum: R$ 0 a ${formatCurrencyShort(max)}</span></div>
+    ${chart}<details class="risk-mix-details"><summary>Valores e cabeças por funding</summary><div>
+    <table class="partner-risk-full-table"><thead><tr><th>Parceiro</th><th>BTG (R$)</th><th>Outros fundings (R$)</th><th>Total conhecido (R$)</th>
+      <th>BTG cab.</th><th>Outros cab.</th><th>Total cab.</th><th>Limite (R$)</th><th>Uso</th></tr></thead><tbody>
+      ${rows.map(row => `<tr data-full-risk-partner="${escapeHtml(partnerRiskKey(row.partner))}" class="${row.limit > 0 && row.exposure > row.limit ? "is-over-limit" : row.exposure > 0 && !row.limit ? "is-missing-limit" : ""}">
+        <td>${escapeHtml(row.partner)}${row.pendingTitles ? `<small>Saldo de ${row.pendingTitles} titulo a conciliar</small>` : ""}</td>${cells(row)}
+        <td class="num">${row.limit > 0 ? formatCurrency(row.limit, 2) : "Nao cadastrado"}</td><td class="num">${row.utilization === null ? "-" : formatPercent(row.utilization * 100, 1)}</td></tr>`).join("")}
+      <tr class="total-row"><td>TOTAL CONHECIDO</td>${cells(Object.fromEntries(["btgExposure", "otherExposure", "exposure", "btgHeads", "otherHeads", "animalHeads"].map(key => [key, total(key)])))}<td></td><td></td></tr>
+    </tbody></table></div></details>`;
 }
 
 function decimalRateValue(value) {
@@ -3692,6 +3839,8 @@ function renderPremium() {
 
 function renderPartnerRiskChart() {
   if (!nodes.partnerRiskChart) return;
+  const fullBase = partnerRiskFullBase();
+  if (fullBase) { renderFullPartnerRisk(fullBase); return; }
   const rows = partnerRiskRows();
   if (!rows.length) {
     nodes.partnerRiskChart.innerHTML = `<p class="empty-state">Sem carteira ativa para a data selecionada.</p>`;
@@ -3730,7 +3879,7 @@ function renderPartnerRiskChart() {
         <div class="partner-risk-row ${isOverLimit ? "is-over-limit" : ""} ${isMissingLimit ? "is-missing-limit" : ""}">
           <div class="partner-risk-name" title="${escapeHtml(row.partner)}">
             <strong>${escapeHtml(row.partner)}</strong>
-            <span>${formatNumber(row.titles)} titulo${row.titles === 1 ? "" : "s"} em ${formatNumber(row.operationCount)} funding${row.operationCount === 1 ? "" : "s"} - ${row.limit > 0 ? `limite ${formatCurrencyShort(row.limit)}` : "limite pendente"}</span>
+            <span>${formatNumber(row.animalHeads)} cabecas - ${formatNumber(row.titles)} titulo${row.titles === 1 ? "" : "s"} em ${formatNumber(row.operationCount)} funding${row.operationCount === 1 ? "" : "s"} - ${row.limit > 0 ? `limite ${formatCurrencyShort(row.limit)}` : "limite pendente"}</span>
           </div>
           <div class="partner-risk-bar-shell">
             <span class="partner-risk-bar-label ${labelClassForPosition(width)}" style="left: ${width.toFixed(2)}%">${formatCurrencyShort(row.exposure)}</span>
@@ -3814,7 +3963,7 @@ function renderSeniorSubordinadaCharts() {
 function renderSelectors() {
   nodes.fundingSelector.innerHTML = `
     <option value="gerencial">Todos os fundings</option>
-    ${laminaOperationsForDate().filter((operation) => state.view === "caixa" || !operation.cashOnly).map((operation) =>
+    ${displayedLaminaOperationsForDate().filter((operation) => state.view === "caixa" || !operation.cashOnly).map((operation) =>
       `<option value="${operation.id}">${operation.investor} - ${operation.shortName}</option>`
     ).join("")}
   `;
@@ -4114,7 +4263,7 @@ function renderManagementResultComposition(scopeOperations) {
   const fields = ["portfolio", "cash", "assets", "liabilities", ...(hasAdjustments ? ["adjustments"] : []), "sub"];
   const cells = (row, total = false) => fields.map(key => `<td class="num ${key === "sub" || key === "adjustments" ? signedClass(row[key]) : ""}"
     ${total ? `data-composition-key="${key}"` : `data-field="${key}"`} data-value="${row[key].toFixed(2)}">${formatCurrency(row[key], 2)}</td>`).join("");
-  nodes.resultCompositionValues.innerHTML = scopeOperations.map(operation => `<tr data-paper-id="${escapeHtml(operation.id)}">
+  nodes.resultCompositionValues.innerHTML = scopeOperations.filter(operation => !operation.cashOnly || Math.abs(operation.cash) >= 0.005).map(operation => `<tr data-paper-id="${escapeHtml(operation.id)}">
     <td>${escapeHtml(operation.shortName || operation.name)}</td>${cells(managementResultComposition([operation]))}
   </tr>`).join("") + `<tr class="total-row"><td>TOTAL DA LAMINA</td>${cells(totals, true)}</tr>`;
 }
@@ -4126,7 +4275,7 @@ function aggregateManagementGuarantees(rows) {
   for (const key of ["value", "transitValue", "purchasedTransitValue", "cashCoverage", "coverageValue", "fundingBalance"]) {
     total[key] = roundMoney(total[key]);
   }
-  return { ...total, hasFunding: total.fundingBalance > 0,
+  return { ...total, receivablesMode: rows.some(row => row.guarantee.receivablesMode), hasFunding: total.fundingBalance > 0,
     coverage: total.fundingBalance > 0 ? total.coverageValue / total.fundingBalance : 0,
     surplus: roundMoney(total.coverageValue - total.fundingBalance),
     lots: rows.flatMap(row => row.guarantee.lots), transitLots: rows.flatMap(row => row.guarantee.transitLots),
@@ -4154,7 +4303,7 @@ function managementGuaranteeRow({ operation, guarantee }, { print = false, total
       ${total ? 'data-total-scope="controlled"' : `data-guarantee-operation="${escapeHtml(operation.id)}"`}>
     <td>${escapeHtml(operation.shortName)}</td>
     ${cells("live", guarantee.totalHeads, guarantee.totalWeightKg, guarantee.value)}
-    ${cells("transit", guarantee.transitHeads, guarantee.transitWeightKg, guarantee.transitValue)}
+    ${guarantee.receivablesMode ? `<td class="num guarantee-cell-transit">${formatCurrency(guarantee.transitValue)}</td>` : cells("transit", guarantee.transitHeads, guarantee.transitWeightKg, guarantee.transitValue)}
     ${cells("purchased", guarantee.purchasedTransitHeads, guarantee.purchasedTransitWeightKg, guarantee.purchasedTransitValue)}
     <td class="num guarantee-cell-cash">${operation.biologicalOnly ? "-" : formatCurrency(guarantee.cashCoverage)}</td>
     <td class="num guarantee-cell-total" data-coverage-value="${guarantee.coverageValue.toFixed(2)}">${formatCurrency(guarantee.coverageValue)}</td>
@@ -4166,17 +4315,27 @@ function managementGuaranteeRow({ operation, guarantee }, { print = false, total
 
 function renderManagementGuarantees() {
   const scope = managementGuaranteeScope();
+  const cashRows = scope.cash.filter(row => Math.abs(row.operation.cash) >= 0.005);
+  const receivablesMode = Boolean(biologicalAssetDataForDate(state.dateKey).receivablesPolicy);
+  document.querySelectorAll(".guarantee-head-transit").forEach(header => {
+    const print = Boolean(header.closest(".guarantee-management-print-table"));
+    header.textContent = receivablesMode ? "Contas a receber" : "Gado em transito";
+    header.colSpan = receivablesMode ? 1 : print ? 2 : 3;
+  });
+  document.querySelectorAll("[data-guarantee-transit-detail]").forEach(header => { header.hidden = receivablesMode; });
+  document.querySelectorAll("[data-guarantee-transit-value]").forEach(header => { header.textContent = receivablesMode ? "Valor a receber" : "Valor garantia"; });
   const render = (print = false) => scope.controlled.map(row => managementGuaranteeRow(row, { print })).join("") +
     managementGuaranteeRow(scope.controlledTotal, { print, total: true }) +
-    (scope.hasOthers || scope.cash.length ? `<tr class="guarantee-outside-heading"><td colspan="${print ? 11 : 15}">Fora da cobertura dos papeis</td></tr>` : "") +
+    (scope.hasOthers || cashRows.length ? `<tr class="guarantee-outside-heading"><td colspan="${(print ? 11 : 15) - (receivablesMode ? print ? 1 : 2 : 0)}">Fora da cobertura dos papeis</td></tr>` : "") +
     (scope.hasOthers ? managementGuaranteeRow(scope.others, { print, outside: true }) : "") +
-    scope.cash.map(row => managementGuaranteeRow(row, { print, outside: true })).join("");
+    cashRows.map(row => managementGuaranteeRow(row, { print, outside: true })).join("");
   nodes.guaranteeManagementTable.innerHTML = render();
   if (nodes.guaranteeManagementPrintTable) nodes.guaranteeManagementPrintTable.innerHTML = render(true);
 }
 
 function renderManagement() {
   const visibleOperations = laminaOperationsForDate();
+  const displayedOperations = displayedLaminaOperationsForDate();
   const paperOperations = visibleOperations.filter(operation => !operation.cashOnly);
   renderManagementResultComposition(visibleOperations);
   nodes.managementDate.textContent = formatDate(state.dateKey);
@@ -4197,7 +4356,7 @@ function renderManagement() {
         !(positionReconciliation.effectiveDate && state.dateKey >= positionReconciliation.effectiveDate))
       .reduce((sum, event) => sum + cashEventAmount(event), 0)
   })).filter((item) => Math.abs(item.amount) >= 0.005);
-  nodes.cashTable.innerHTML = visibleOperations.map((operation) => `
+  nodes.cashTable.innerHTML = displayedOperations.map((operation) => `
     <tr>
       <td>${operation.name}</td>
       <td class="num">${formatCurrency(operation.cash)}</td>
@@ -4224,7 +4383,7 @@ function renderManagement() {
       .filter((event) => event.reconciliationKind === "non_cash_opening_substitution" && event.date <= state.dateKey && syntheticAdjustmentIsEffective(event, state.dateKey))
       .reduce((sum, event) => sum + cashEventAmount(event), 0)
   })).filter((item) => Math.abs(item.amount) >= 0.005);
-  nodes.resultTable.innerHTML = visibleOperations.map((operation) => {
+  nodes.resultTable.innerHTML = displayedOperations.map((operation) => {
     const day = operation.cashOnly ? 0 : syntheticResultBetween(operation, previousKey, state.dateKey, operation.syntheticSub, operation.previousSyntheticSub);
     const month = syntheticResultBetween(operation, monthStartKey, state.dateKey, operation.syntheticSub, operation.monthStartSyntheticSub);
     return `
@@ -4233,7 +4392,7 @@ function renderManagement() {
         <td>${operation.shortName}</td>
         <td class="num ${signedClass(operation.syntheticSub)}">${formatCurrency(operation.syntheticSub)}</td>
         <td class="num ${signedClass(day)}" data-result-day="${day.toFixed(2)}">${formatCurrency(day)}</td>
-        <td class="num ${signedClass(month)}">${formatCurrency(month)}</td>
+        <td class="num ${signedClass(month)}" data-result-rolling="${month.toFixed(2)}">${formatCurrency(month)}</td>
       </tr>
     `;
   }).join("") + `
@@ -4241,7 +4400,7 @@ function renderManagement() {
       <td colspan="2">TOTAL</td>
       <td class="num ${signedClass(resultTotal)}">${formatCurrency(resultTotal)}</td>
       <td class="num ${signedClass(dayTotal)}" data-result-day="${dayTotal.toFixed(2)}">${formatCurrency(dayTotal)}</td>
-      <td class="num ${signedClass(monthTotal)}">${formatCurrency(monthTotal)}</td>
+      <td class="num ${signedClass(monthTotal)}" data-result-rolling="${monthTotal.toFixed(2)}">${formatCurrency(monthTotal)}</td>
     </tr>
   ` + (nonCashReconciliations.length ? `
     <tr class="reconciliation-note">
@@ -4856,7 +5015,7 @@ function renderDetail() {
     ["Garantia total", formatCurrency(guarantee.coverageValue), guaranteeReferenceNote, true],
     ["Gado vivo", formatCurrency(guarantee.value), `${formatNumber(guarantee.totalHeads)} cabecas - valor garantia`, false],
     ["Caixa", formatCurrency(guarantee.cashCoverage), "Saldo positivo como cobertura", false],
-    ["Gado em transito", formatCurrency(guarantee.transitValue), `${formatNumber(guarantee.transitHeads)} cabecas - valor garantia`, false],
+    [guarantee.receivablesMode ? "Contas a receber" : "Gado em transito", formatCurrency(guarantee.transitValue), guarantee.receivablesMode ? "" : `${formatNumber(guarantee.transitHeads)} cabecas - valor garantia`, false],
     ["Comprado em transito", formatCurrency(guarantee.purchasedTransitValue), `${formatNumber(guarantee.purchasedTransitHeads)} cabecas - valor garantia`, false],
     ["Cobertura", hasGuarantee ? formatPercent(guarantee.coverage * 100, 1) : "-", "Garantia total / funding", false],
     ["Sobra / deficit", hasGuarantee ? formatCurrency(guarantee.surplus) : "-", "Garantia total - funding", false]
@@ -4871,12 +5030,13 @@ function renderDetail() {
 
   const guaranteeLotGroups = [
     ["SUBTOTAL gado vivo", guarantee.lots, guarantee.totalHeads, guarantee.averageWeightKg, guarantee.totalArrobas, guarantee.value],
-    ["SUBTOTAL gado em transito", guarantee.transitLots, guarantee.transitHeads, guarantee.transitAverageWeightKg, guarantee.transitArrobas, guarantee.transitValue],
+    [guarantee.receivablesMode ? "Contas a receber" : "SUBTOTAL gado em transito", guarantee.transitLots, guarantee.transitHeads, guarantee.transitAverageWeightKg, guarantee.transitArrobas, guarantee.transitValue],
     ["SUBTOTAL comprado em transito", guarantee.purchasedTransitLots, guarantee.purchasedTransitHeads, guarantee.purchasedTransitAverageWeightKg, guarantee.purchasedTransitArrobas, guarantee.purchasedTransitValue]
   ];
   const guaranteeLotRows = guaranteeLotGroups.map(([subtotalLabel, rows, subtotalHeads, subtotalAverageWeight, subtotalArrobas, subtotalValue]) => {
     if (!rows.length && !subtotalValue) return "";
-    const detailRows = rows.map((lot) => {
+    const monetaryOnly = guarantee.receivablesMode && rows === guarantee.transitLots;
+    const detailRows = monetaryOnly ? "" : rows.map((lot) => {
     const origin = lot.meta?.reportedOperationId && lot.meta.reportedOperationId !== operation.id
       ? lot.meta.sourceVehicleName
       : "";
@@ -4896,10 +5056,10 @@ function renderDetail() {
       <tr class="total-row">
         <td class="print-hide-guarantee-local"></td>
         <td>${subtotalLabel}</td>
-        <td class="num">${formatNumber(subtotalHeads)}</td>
-        <td class="num">${formatNumber(subtotalAverageWeight, 0)} kg</td>
-        <td class="num">${formatNumber(subtotalArrobas, 0)}</td>
-        <td class="num">${formatCurrency(guarantee.quotePerArroba, 2)}</td>
+        <td class="num">${monetaryOnly ? "-" : formatNumber(subtotalHeads)}</td>
+        <td class="num">${monetaryOnly ? "-" : `${formatNumber(subtotalAverageWeight, 0)} kg`}</td>
+        <td class="num">${monetaryOnly ? "-" : formatNumber(subtotalArrobas, 0)}</td>
+        <td class="num">${monetaryOnly ? "-" : formatCurrency(guarantee.quotePerArroba, 2)}</td>
         <td class="num">${formatCurrency(subtotalValue)}</td>
       </tr>
     `;
@@ -4908,9 +5068,9 @@ function renderDetail() {
     <tr class="total-row">
       <td class="print-hide-guarantee-local"></td>
       <td>TOTAL gado garantia</td>
-      <td class="num">${formatNumber(guarantee.totalHeads + guarantee.transitHeads + guarantee.purchasedTransitHeads)}</td>
+      <td class="num">${formatNumber(guarantee.totalHeads + (guarantee.receivablesMode ? 0 : guarantee.transitHeads) + guarantee.purchasedTransitHeads)}</td>
       <td class="num">-</td>
-      <td class="num">${formatNumber(guarantee.totalArrobas + guarantee.transitArrobas + guarantee.purchasedTransitArrobas, 0)}</td>
+      <td class="num">${formatNumber(guarantee.totalArrobas + (guarantee.receivablesMode ? 0 : guarantee.transitArrobas) + guarantee.purchasedTransitArrobas, 0)}</td>
       <td class="num">${formatCurrency(guarantee.quotePerArroba, 2)}</td>
       <td class="num">${formatCurrency(guarantee.value + guarantee.transitValue + guarantee.purchasedTransitValue)}</td>
     </tr>

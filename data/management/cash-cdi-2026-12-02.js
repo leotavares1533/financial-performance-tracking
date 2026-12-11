@@ -1,0 +1,1 @@
+window.ceresCashData.cdiRates = [...window.ceresCashData.cdiRates,...[{"date":"2026-11-18","taxaDia":0.00050788},{"date":"2026-11-19","taxaDia":0.00050788},{"date":"2026-11-23","taxaDia":0.00050788},{"date":"2026-11-24","taxaDia":0.00050788},{"date":"2026-11-25","taxaDia":0.00050788},{"date":"2026-11-26","taxaDia":0.00050788},{"date":"2026-11-27","taxaDia":0.00050788}]];

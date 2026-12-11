@@ -549,16 +549,16 @@ main {
   font-weight: 900;
 }
 
-.guarantee-management-table th:nth-child(2),
-.guarantee-management-table th:nth-child(5),
-.guarantee-management-table th:nth-child(8),
-.guarantee-management-table th:nth-child(11),
-.guarantee-management-table th:nth-child(12),
-.guarantee-management-table td:nth-child(2),
-.guarantee-management-table td:nth-child(5),
-.guarantee-management-table td:nth-child(8),
-.guarantee-management-table td:nth-child(11),
-.guarantee-management-table td:nth-child(12) {
+.guarantee-management-table .guarantee-head-live,
+.guarantee-management-table .guarantee-head-transit,
+.guarantee-management-table .guarantee-head-purchased,
+.guarantee-management-table .guarantee-head-cash,
+.guarantee-management-table .guarantee-head-total,
+.guarantee-management-table td:not(.guarantee-cell-live) + td.guarantee-cell-live,
+.guarantee-management-table td:not(.guarantee-cell-transit) + td.guarantee-cell-transit,
+.guarantee-management-table td:not(.guarantee-cell-purchased) + td.guarantee-cell-purchased,
+.guarantee-management-table td.guarantee-cell-cash,
+.guarantee-management-table td.guarantee-cell-total {
   border-left: 2px solid rgba(13, 61, 74, 0.18);
 }
 
@@ -1197,6 +1197,40 @@ tfoot td,
   max-height: 390px;
   overflow: auto;
   padding: 12px 16px 16px;
+}
+
+.partner-risk-source { margin: 0 0 12px; color: var(--muted); font-size: 0.75rem; }
+.mix-btg { background: #167692; }
+.mix-other { background: #bb7041; }
+.risk-mix-cell { min-width: 0; }
+.risk-mix-track { display: flex; }
+.risk-mix-track i:not(.partner-risk-limit) { display: block; flex: 0 0 auto; height: 100%; }
+.risk-mix-values { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 4px; color: var(--muted); font-size: .72rem; }
+.risk-mix-details { padding-block: 10px; }
+.risk-mix-details summary { cursor: pointer; color: var(--navy); font-weight: 700; }
+.risk-mix-details > div { overflow-x: auto; }
+.full-risk-row .partner-risk-name strong { white-space: normal; }
+@media screen and (max-width: 680px) {
+  .partner-risk-chart .full-risk-row { grid-template-columns: minmax(0,1fr) auto; }
+  .full-risk-row .risk-mix-cell { grid-column: 1 / -1; grid-row: 2; }
+  .full-risk-row .partner-risk-value { grid-column: 2; grid-row: 1; }
+}
+@media print {
+  .full-risk-row { break-inside: avoid; }
+  .risk-mix-track, .partner-risk-legend i { print-color-adjust: exact; }
+}
+.partner-risk-full-table { width: 100%; border-collapse: collapse; font-size: 0.75rem; }
+.partner-risk-full-table th { padding: 9px 10px; background: var(--navy); color: white; white-space: nowrap; }
+.partner-risk-full-table td { padding: 9px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.partner-risk-full-table td:first-child { min-width: 220px; max-width: 340px; white-space: normal; overflow-wrap: anywhere; }
+.partner-risk-full-table td small { display: block; color: var(--muted); }
+.partner-risk-full-table .is-over-limit td:last-child { color: var(--red); font-weight: 800; }
+.partner-risk-full-table .is-missing-limit td:nth-last-child(2) { color: var(--copper); }
+@media print {
+  .partner-risk-full-table { font-size: 7pt; }
+  .partner-risk-full-table th, .partner-risk-full-table td { padding: 4px 3px; }
+  .partner-risk-full-table td:first-child { min-width: 0; max-width: 140px; }
+  .partner-risk-full-table tr { break-inside: avoid; }
 }
 
 .partner-risk-legend {
