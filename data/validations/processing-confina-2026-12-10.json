@@ -19,80 +19,80 @@
     {
       "date": "2026-12-04",
       "composition": {
-        "portfolio": 964340729.04,
-        "cash": 52886141.38,
-        "liabilities": 995801571.04,
+        "portfolio": 964510778.16,
+        "cash": 13195673.59,
+        "liabilities": 956129639.95,
         "adjustments": 0,
-        "assets": 1017226870.42,
-        "beforeAdjustments": 21425299.38,
-        "sub": 21425299.38
+        "assets": 977706451.75,
+        "beforeAdjustments": 21576811.8,
+        "sub": 21576811.8
       },
       "quoteDate": "2026-12-03",
-      "guarantee": 996085139.1,
+      "guarantee": 956394671.31,
       "pendingHeads": 299
     },
     {
       "date": "2026-12-07",
       "composition": {
-        "portfolio": 963634674.17,
-        "cash": 55369503.25,
-        "liabilities": 997465908.67,
+        "portfolio": 963805035.29,
+        "cash": 15660490.11,
+        "liabilities": 957727045.74,
         "adjustments": 0,
-        "assets": 1019004177.42,
-        "beforeAdjustments": 21538268.75,
-        "sub": 21538268.75
+        "assets": 979465525.4,
+        "beforeAdjustments": 21738479.66,
+        "sub": 21738479.66
       },
       "quoteDate": "2026-12-03",
-      "guarantee": 989376312.55,
+      "guarantee": 949667299.41,
       "pendingHeads": 299
     },
     {
       "date": "2026-12-08",
       "composition": {
-        "portfolio": 961754477.54,
-        "cash": 55398237.78,
-        "liabilities": 995579877.47,
+        "portfolio": 961924942.78,
+        "cash": 15670670.61,
+        "liabilities": 955818678.85,
         "adjustments": 0,
-        "assets": 1017152715.32,
-        "beforeAdjustments": 21572837.85,
-        "sub": 21572837.85
+        "assets": 977595613.39,
+        "beforeAdjustments": 21776934.54,
+        "sub": 21776934.54
       },
       "quoteDate": "2026-12-03",
-      "guarantee": 985408766.56,
+      "guarantee": 945681199.39,
       "pendingHeads": 299
     },
     {
       "date": "2026-12-09",
       "composition": {
-        "portfolio": 943655874.72,
-        "cash": 74112326.4,
-        "liabilities": 996150650.47,
+        "portfolio": 943826444.15,
+        "cash": 34366196.54,
+        "liabilities": 956367103.6,
         "adjustments": 0,
-        "assets": 1017768201.12,
-        "beforeAdjustments": 21617550.65,
-        "sub": 21617550.65
+        "assets": 978192640.69,
+        "beforeAdjustments": 21825537.09,
+        "sub": 21825537.09
       },
       "quoteDate": "2026-12-03",
-      "guarantee": 1004151357.65,
+      "guarantee": 964405227.79,
       "pendingHeads": 299
     },
     {
       "date": "2026-12-10",
       "composition": {
-        "portfolio": 944234236.97,
-        "cash": 59600398.28,
-        "liabilities": 982173802.08,
+        "portfolio": 944404910.66,
+        "cash": 19835697.06,
+        "liabilities": 942367894.39,
         "adjustments": 0,
-        "assets": 1003834635.25,
-        "beforeAdjustments": 21660833.17,
-        "sub": 21660833.17
+        "assets": 964240607.72,
+        "beforeAdjustments": 21872713.33,
+        "sub": 21872713.33
       },
       "quoteDate": "2026-12-03",
-      "guarantee": 1001462224.4,
+      "guarantee": 961697523.18,
       "pendingHeads": 299
     }
   ],
-  "priorHistoryVerified": 320,
+  "priorHistoryVerified": 337,
   "status": "VALIDATED_FOR_AUTHORIZED_PUBLICATION",
   "finalVerification": "PASS",
   "browserVerification": "PASS",
