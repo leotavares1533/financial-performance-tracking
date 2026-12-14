@@ -1,0 +1,25 @@
+{
+  "through": "2026-12-11",
+  "dates": [
+    {
+      "date": "2026-12-11",
+      "composition": {
+        "portfolio": 944979382.21,
+        "cash": 19853155.35,
+        "liabilities": 942908773.66,
+        "adjustments": 0,
+        "assets": 964832537.56,
+        "beforeAdjustments": 21923763.9,
+        "sub": 21923763.9
+      },
+      "quoteDate": "2026-12-11",
+      "guarantee": 970442552.22,
+      "pendingHeads": 299
+    }
+  ],
+  "priorHistoryVerified": 344,
+  "status": "VALIDATED_FOR_AUTHORIZED_PUBLICATION",
+  "finalVerification": "PASS",
+  "financialSourceDate": "2026-12-14",
+  "cashFundingThrough": "2026-12-11"
+}
