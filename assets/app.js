@@ -330,6 +330,10 @@ const partnerRiskLimitByKey = Object.entries(PARTNER_RISK_LIMITS).reduce((acc, [
   return acc;
 }, {});
 
+// O cadastro original continua vinculando limites, títulos e cabeças.
+const partnerDisplayName = (name) =>
+  normalizePartnerKey(name) === "GUILHERME RODRIGUES DA CUNHA" ? "CAPTAR" : name;
+
 const partnerRiskKey = (partner) => {
   const key = normalizePartnerKey(partner);
   const aliases = {
@@ -2292,7 +2296,7 @@ function operationPortfolioPositionAtDate(operation, dateKey) {
     .filter((title) => Number(title.daysToMaturity || 0) < 0)
     .reduce((sum, title) => sum + Number(title.calculatedPresentValue || 0), 0);
   const rows = valuedTitles.map((title) => [
-    title.sacado || title.cedente || "-",
+    partnerDisplayName(title.sacado || title.cedente || "-"),
     title.titleType || "-",
     Number(title.calculatedFaceValue || 0),
     Number(title.calculatedPresentValue || 0),
@@ -3075,7 +3079,7 @@ function renderFullPartnerRisk({ snapshot, rows }) {
   const chart = rows.map(row => {
     const limit = row.limit > 0 ? `Limite ${formatCurrencyShort(row.limit)}` : "Sem limite cadastrado";
     return `<div class="partner-risk-row full-risk-row ${row.limit > 0 && row.exposure > row.limit ? "is-over-limit" : row.exposure > 0 && !row.limit ? "is-missing-limit" : ""}">
-      <div class="partner-risk-name"><strong>${escapeHtml(row.partner)}</strong><span>${formatNumber(row.animalHeads)} cabeças · ${limit}</span></div>
+      <div class="partner-risk-name"><strong>${escapeHtml(partnerDisplayName(row.partner))}</strong><span>${formatNumber(row.animalHeads)} cabeças · ${limit}</span></div>
       <div class="risk-mix-cell"><div class="partner-risk-track risk-mix-track" role="img" aria-label="BTG: ${formatCurrency(row.btgExposure,2)}; outros: ${formatCurrency(row.otherExposure,2)}; ${limit}">
         <i class="mix-btg" style="width:${position(row.btgExposure)}%"></i><i class="mix-other" style="width:${position(row.otherExposure)}%"></i>
         ${row.limit > 0 ? `<i class="partner-risk-limit" style="left:${position(row.limit)}%"></i>` : ""}</div>
@@ -3092,7 +3096,7 @@ function renderFullPartnerRisk({ snapshot, rows }) {
     <table class="partner-risk-full-table"><thead><tr><th>Parceiro</th><th>BTG (R$)</th><th>Outros fundings (R$)</th><th>Total conhecido (R$)</th>
       <th>BTG cab.</th><th>Outros cab.</th><th>Total cab.</th><th>Limite (R$)</th><th>Uso</th></tr></thead><tbody>
       ${rows.map(row => `<tr data-full-risk-partner="${escapeHtml(partnerRiskKey(row.partner))}" class="${row.limit > 0 && row.exposure > row.limit ? "is-over-limit" : row.exposure > 0 && !row.limit ? "is-missing-limit" : ""}">
-        <td>${escapeHtml(row.partner)}${row.pendingTitles ? `<small>Saldo de ${row.pendingTitles} titulo a conciliar</small>` : ""}</td>${cells(row)}
+        <td>${escapeHtml(partnerDisplayName(row.partner))}${row.pendingTitles ? `<small>Saldo de ${row.pendingTitles} titulo a conciliar</small>` : ""}</td>${cells(row)}
         <td class="num">${row.limit > 0 ? formatCurrency(row.limit, 2) : "Nao cadastrado"}</td><td class="num">${row.utilization === null ? "-" : formatPercent(row.utilization * 100, 1)}</td></tr>`).join("")}
       <tr class="total-row"><td>TOTAL CONHECIDO</td>${cells(Object.fromEntries(["btgExposure", "otherExposure", "exposure", "btgHeads", "otherHeads", "animalHeads"].map(key => [key, total(key)])))}<td></td><td></td></tr>
     </tbody></table></div></details>`;
@@ -3390,7 +3394,7 @@ function renderPartnershipInsights() {
       ${rows.map((row) => `
         <article class="partnership-tile ${row.overallTone}">
           <div class="partnership-tile-head">
-            <strong>${escapeHtml(row.partner)}</strong>
+            <strong>${escapeHtml(partnerDisplayName(row.partner))}</strong>
             <span class="partnership-overall ${row.overallTone}">
               <i aria-hidden="true"></i>${escapeHtml(row.overallLabel)}
             </span>
@@ -3877,14 +3881,14 @@ function renderPartnerRiskChart() {
       const isMissingLimit = row.limit <= 0;
       return `
         <div class="partner-risk-row ${isOverLimit ? "is-over-limit" : ""} ${isMissingLimit ? "is-missing-limit" : ""}">
-          <div class="partner-risk-name" title="${escapeHtml(row.partner)}">
-            <strong>${escapeHtml(row.partner)}</strong>
+          <div class="partner-risk-name" title="${escapeHtml(partnerDisplayName(row.partner))}">
+            <strong>${escapeHtml(partnerDisplayName(row.partner))}</strong>
             <span>${formatNumber(row.animalHeads)} cabecas - ${formatNumber(row.titles)} titulo${row.titles === 1 ? "" : "s"} em ${formatNumber(row.operationCount)} funding${row.operationCount === 1 ? "" : "s"} - ${row.limit > 0 ? `limite ${formatCurrencyShort(row.limit)}` : "limite pendente"}</span>
           </div>
           <div class="partner-risk-bar-shell">
             <span class="partner-risk-bar-label ${labelClassForPosition(width)}" style="left: ${width.toFixed(2)}%">${formatCurrencyShort(row.exposure)}</span>
             ${limitPosition === null ? "" : `<span class="partner-risk-limit-label ${labelClassForPosition(limitPosition)}" style="left: ${limitPosition.toFixed(2)}%">Limite ${formatCurrencyShort(row.limit)}</span>`}
-            <div class="partner-risk-track" aria-label="${escapeHtml(row.partner)}: ${escapeHtml(formatCurrency(row.exposure))}">
+            <div class="partner-risk-track" aria-label="${escapeHtml(partnerDisplayName(row.partner))}: ${escapeHtml(formatCurrency(row.exposure))}">
               <span class="partner-risk-bar" style="width: ${width.toFixed(2)}%"></span>
               ${limitPosition === null ? "" : `<span class="partner-risk-limit" style="left: ${limitPosition.toFixed(2)}%"></span>`}
             </div>
@@ -4646,7 +4650,7 @@ function renderPortfolioValidation() {
   nodes.portfolioAgingTable.innerHTML = agingRows.length ? agingRows.map(({ operation, title, days, bucket }) => `
     <tr>
       <td>${escapeHtml(operation.shortName)}</td>
-      <td>${escapeHtml(title.sacado || title.cedente || "-")}</td>
+      <td>${escapeHtml(partnerDisplayName(title.sacado || title.cedente || "-"))}</td>
       <td>${escapeHtml(title.lastro || title.id || "-")}</td>
       <td>${title.maturityDate ? formatDate(title.maturityDate) : "-"}</td>
       <td class="num ${days < 0 ? "negative" : ""}">${formatNumber(days)}</td>
@@ -4665,7 +4669,7 @@ function renderPortfolioValidation() {
     .sort((a, b) => Number(b.calculatedPresentValue || 0) - Number(a.calculatedPresentValue || 0));
   nodes.portfolioTitlesTable.innerHTML = titleRows.length ? titleRows.map((title) => `
     <tr>
-      <td>${escapeHtml(title.sacado || title.cedente || "-")}</td>
+      <td>${escapeHtml(partnerDisplayName(title.sacado || title.cedente || "-"))}</td>
       <td>${escapeHtml(title.titleType || "-")}</td>
       <td>${escapeHtml(title.lastro || title.id || "-")}</td>
       <td>${title.maturityDate ? formatDate(title.maturityDate) : "-"}</td>
