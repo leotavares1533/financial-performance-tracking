@@ -1,0 +1,47 @@
+{
+  "through": "2026-12-16",
+  "dates": [
+    {
+      "date": "2026-12-15",
+      "composition": {
+        "portfolio": 918578384.06,
+        "cash": 55230391.8,
+        "liabilities": 951161033.1,
+        "adjustments": 0,
+        "assets": 973808775.86,
+        "beforeAdjustments": 22647742.76,
+        "sub": 22647742.76
+      },
+      "guarantee": 1016909695.94,
+      "quoteDate": "2026-12-15",
+      "pendingHeads": 299
+    },
+    {
+      "date": "2026-12-16",
+      "composition": {
+        "portfolio": 882841737.31,
+        "cash": 86388697.29,
+        "liabilities": 946496420.89,
+        "adjustments": 0,
+        "assets": 969230434.6,
+        "beforeAdjustments": 22734013.71,
+        "sub": 22734013.71
+      },
+      "guarantee": 1016310381.99,
+      "quoteDate": "2026-12-15",
+      "pendingHeads": 299
+    }
+  ],
+  "priorHistoryVerified": 348,
+  "status": "VALIDATED_FOR_AUTHORIZED_PUBLICATION",
+  "finalVerification": "PASS",
+  "financialSourceDate": "2026-12-17",
+  "cashFundingThrough": "2026-12-16",
+  "managementPlan": {
+    "executed": false,
+    "transfers": 13,
+    "plannedVP": 9046039.35,
+    "realizedGainOnDec17": 248153.44,
+    "sub": 22982167.15
+  }
+}

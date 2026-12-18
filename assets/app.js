@@ -2648,6 +2648,7 @@ function operationCashDailyRows(operation, endDateKey) {
   operation._cashRowsCache = operation._cashRowsCache || new Map();
   if (operation._cashRowsCache.has(cacheKey)) return operation._cashRowsCache.get(cacheKey);
 
+  const pendingApplications = operationCashEvents(operation, endDateKey).filter(event => event.uninvestedThrough);
   const startKey = operationCashStartDate(operation, endDateKey);
   if (!startKey || !endDateKey || endDateKey < startKey) {
     const rows = [];
@@ -2689,7 +2690,10 @@ function operationCashDailyRows(operation, endDateKey) {
       fundingAmortization +
       adjustment;
     const earnsIncome = !operation.cashIncomeStartDate || currentKey >= operation.cashIncomeStartDate;
-    let investmentIncome = earnsIncome && balanceBeforeIncome > 0 ? balanceBeforeIncome * CASH_APPLIED_SHARE * cdiDailyRate : 0;
+    // O repasse entra em caixa sem juros anteriores ao início da aplicação.
+    const uninvested = pendingApplications.reduce((v, event) => event.date <= currentKey && currentKey <= event.uninvestedThrough ? v + cashEventAmount(event) : v, 0);
+    const appliedBase = balanceBeforeIncome - uninvested;
+    let investmentIncome = earnsIncome && appliedBase > 0 ? appliedBase * CASH_APPLIED_SHARE * cdiDailyRate : 0;
     let currentBalance = roundMoney(balanceBeforeIncome + investmentIncome);
     let closingReconciliation = 0;
     let reserveReallocation = 0;
@@ -3006,7 +3010,7 @@ function partnerRiskRows(scopeOperations = laminaOperationsForDate(), dateKey = 
       }));
 
     titles.forEach((title) => {
-      const exposure = Number(title.calculatedPresentValue || title.presentValue || 0);
+      const exposure = Number(title.calculatedPresentValue ?? title.presentValue ?? 0);
       if (!Number.isFinite(exposure) || exposure <= 0) return;
       const partner = partnerNameForRisk(title, operation.id, dateKey) || "Sem parceiro informado";
       const key = partnerRiskKey(partner);
@@ -5412,3 +5416,5 @@ nodes.printButton.addEventListener("click", () => {
 }
 
 render();
+
+if (!window.ceresFinanceEngineOnly) window.confinaRefresh=render;

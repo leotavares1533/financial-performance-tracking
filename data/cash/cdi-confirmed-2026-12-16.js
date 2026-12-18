@@ -1,0 +1,1 @@
+window.ceresCashData.cdiRates.push(...[{"date":"2026-12-15","taxaDia":0.00050788},{"date":"2026-12-16","taxaDia":0.00050788}]);
