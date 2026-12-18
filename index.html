@@ -5,7 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Controle Ceres Confinamento</title>
   <link rel="stylesheet" href="./assets/styles.css?v=20261210-btg-ra01">
-<style>#confina-plano:not([hidden]){display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:10px 14px;background:#fffaf4;color:#123744;border-left:4px solid #087b68;border-radius:6px;font-size:13px;line-height:1.5;margin:12px 0}.plan-text{flex:1 1 300px}.plan-text strong{display:block}#confina-plano button{background:#123744;color:white;font-size:13px;border-radius:5px;padding:9px 12px;cursor:pointer}@media print{#confina-plano button{display:none}#confina-plano:not([hidden]){font-size:8pt;padding:3px;margin:3px}}</style></head>
+<style>
+    #confina-plano:not([hidden]){display:inline-flex;max-width:100%;border:1px solid #c4d0d4;border-radius:6px;overflow:hidden}
+    #confina-plano button{background:transparent;color:#123744;font-size:12px;font-weight:600;padding:8px 10px;min-width:0;line-height:1.3;border:0;border-radius:0;cursor:pointer}
+    #confina-plano button[aria-pressed="true"]{background:#123744;color:white}
+    #confina-plano button:focus-visible{outline:2px solid #d47b2b;outline-offset:-3px}
+    @media print{
+      #confina-plano:not([hidden]){border:none}
+      #confina-plano button[aria-pressed="false"]{display:none}
+      #confina-plano button[aria-pressed="true"]{color:#123744;background:none;font-size:8pt;padding:0}
+    }
+  </style></head>
 <body>
   <div class="app-shell">
     <header class="topbar">
@@ -46,6 +56,10 @@
             <h2>Subordinada sint&eacute;tica consolidada dos fundings</h2>
           </div>
           <span id="management-date"></span>
+          <div id="confina-plano" role="group" aria-label="Visão da posição" hidden>
+            <button type="button" data-view="base">Fechamento 16/12</button>
+            <button type="button" data-view="plano">Plano de transferências</button>
+          </div>
         </div>
 
         <section class="result-composition" aria-labelledby="result-composition-title">
@@ -935,6 +949,6 @@
   <script src="./data/management/risco-2026-12-16.js?v=20261217-gestao16"></script>
   <script src="./data/management/quadros-2026-12-16.js?v=20261217-gestao16"></script>
   <script src="./assets/app.js?v=20261217-gestao16"></script>
-  <script src="./assets/quadros-emissoes.js?v=20261217-gestao16"></script>
+  <script src="./assets/quadros-emissoes.js?v=20261217-visao16"></script>
 </body>
 </html>

@@ -16,28 +16,26 @@
   if(!comp?.rows.length||!comp.querySelector('.total-row'))return;
   const closing=window.confinaPorEmissao?.[id('date-selector')?.value];
   const available=!!closing?.plano && state.view==='gerencial';
-  let box=id('confina-plano');
-  if(available&&!box){
-    box=document.createElement('div');
-    box.id='confina-plano';
-    box.innerHTML='<div class="plan-text"><strong></strong> <span></span></div><button type="button"></button>';
-    id('summary-strip').before(box);
-    box.querySelector('button').onclick=()=>{
-      box.dataset.base=box.dataset.base==='sim'?'nao':'sim';
+  const box=id('confina-plano');
+  if(box){
+    box.hidden=!available;
+    id('management-date').hidden=available;
+    box.onclick=event=>{
+      const button=event.target.closest('button[data-view]');
+      if(!button||button.getAttribute('aria-pressed')==='true')return;
+      box.dataset.view=button.dataset.view;
       window.confinaRefresh();
     };
   }
-  if(box)box.hidden=!available;
-  const plan=available&&box.dataset.base!=='sim';
+  const plan=available&&box?.dataset.view!=='base';
   const p=plan?closing.plano:closing,active=Boolean(p),rows=p?.veiculos;
   if(available){
-    box.querySelector('button').textContent=plan?'Ver fechamento de 16/12':'Ver plano de transferências';
-    const b=box.querySelector('strong'),s=box.querySelector('span');
-    b.textContent=plan?'Posição gerencial projetada':'Fechamento de 16/12/2026';
+    box?.querySelectorAll('button').forEach(button=>{
+      button.setAttribute('aria-pressed',String(button.dataset.view===(plan?'plano':'base')));
+    });
     const guarantee=rows.reduce((sum,r)=>sum+r.garantia,0);
     const debt=rows.reduce((sum,r)=>sum+r.funding,0);
-    s.textContent=(plan?'Base de 16/12 com baixas de 17/12. As 13 transferências ainda não foram executadas. ':'Antes das baixas de 17/12 e das transferências. ')+
-      'Cobertura: '+fmt(100*guarantee/debt,2)+'% | Excesso: '+money(guarantee-debt,2)+'. DATAGRO: 15/12.';
+    id('guarantee-history-date').textContent='Cobertura: '+fmt(100*guarantee/debt,2)+'% | Excesso: '+money(guarantee-debt,2)+' | DATAGRO: 15/12';
   }
 
   if(hist&&hist.dataset.baseCaption===undefined)hist.dataset.baseCaption=hist.textContent;
@@ -100,7 +98,6 @@
     sign(cards[4].querySelector('strong'),total('ganhoSZ'));
     cards[4].querySelector('small').textContent='CRA 65';
     cards[5].querySelector('span').textContent='Resultado em 21 d.u. até 16/12';
-    id('management-date').textContent='Projeção de caixa e sub após as transferências. Histórico e risco até 16/12.';
     if(nodes.resultCurrentHead)nodes.resultCurrentHead.textContent='Sub projetada';
    }
    for(const target of ['guarantee-management-table','guarantee-management-print-table']){
